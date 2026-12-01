@@ -1,0 +1,2069 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="FlowSama" />
+  <title>FlowSama — Mindful Calendar, Auto-Scheduler &amp; Tasks</title>
+
+  <!-- Inter Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'system-ui', 'sans-serif'] },
+          colors: {
+            brand: {
+              50: '#eef2ff', 100: '#e0e7ff', 200: '#c7d2fe',
+              500: '#6366f1', 600: '#4f46e5', 700: '#4338ca'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    /* Base & Scrollbars */
+    html, body { height: 100%; margin: 0; overflow: hidden; font-family: 'Inter', system-ui, sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 999px; }
+
+    /* Calendar Grid */
+    :root { --hour-h: 58px; }
+    .cal-grid-bg {
+      background-image: linear-gradient(to bottom, rgba(148, 163, 184, 0.22) 1px, transparent 1px);
+      background-size: 100% var(--hour-h);
+    }
+    .dark .cal-grid-bg {
+      background-image: linear-gradient(to bottom, rgba(51, 65, 85, 0.55) 1px, transparent 1px);
+    }
+    .cal-break-stripe {
+      background: repeating-linear-gradient(
+        -45deg,
+        rgba(148, 163, 184, 0.12),
+        rgba(148, 163, 184, 0.12) 6px,
+        transparent 6px,
+        transparent 12px
+      );
+    }
+
+    /* Interactive Spotlight Tour */
+    .tour-backdrop {
+      position: fixed; inset: 0; z-index: 90;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(1.5px);
+      transition: opacity 0.25s ease;
+    }
+    .tour-ring {
+      position: fixed; z-index: 95;
+      border-radius: 14px;
+      box-shadow: 0 0 0 4px #6366f1, 0 0 0 9999px rgba(15, 23, 42, 0.62);
+      pointer-events: none;
+      transition: all 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tour-card {
+      position: fixed; z-index: 100;
+      width: min(390px, calc(100vw - 24px));
+      transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    /* Tooltip Helper */
+    .tip-wrap { position: relative; display: inline-flex; align-items: center; }
+    .tip-bubble {
+      display: none; position: absolute; bottom: calc(100% + 8px); left: 50%;
+      transform: translateX(-50%); width: 220px; z-index: 60;
+      padding: 8px 10px; border-radius: 10px; font-size: 11.5px; line-height: 1.4;
+      background: #0f172a; color: #f8fafc; box-shadow: 0 10px 25px rgba(0,0,0,0.25);
+      pointer-events: none; text-align: left; font-weight: 400;
+    }
+    .tip-wrap:hover .tip-bubble, .tip-wrap:focus-within .tip-bubble { display: block; }
+
+    /* Toast animation */
+    @keyframes slideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .toast-anim { animation: slideUp 0.22s ease; }
+
+    /* Circular Pomodoro SVG */
+    .ring-progress { transition: stroke-dashoffset 0.5s linear; }
+  </style>
+</head>
+<body class="bg-[#faf9f6] text-slate-800 dark:bg-slate-950 dark:text-slate-100 antialiased selection:bg-brand-100 selection:text-brand-700">
+
+  <!-- ==================== APP SHELL ==================== -->
+  <div class="flex h-screen w-screen overflow-hidden">
+
+    <!-- DESKTOP LEFT RAIL -->
+    <aside id="desktopRail" class="hidden md:flex flex-col w-56 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200/80 dark:border-slate-800 z-20">
+      <div class="h-14 flex items-center gap-2.5 px-4 border-b border-slate-200/80 dark:border-slate-800">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 to-indigo-400 text-white flex items-center justify-center shadow-sm shrink-0">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+        </div>
+        <div>
+          <div class="font-bold text-base tracking-tight leading-none">FlowSama</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Calm Planner</div>
+        </div>
+      </div>
+
+      <nav id="navRail" class="flex-1 p-3 space-y-1 overflow-y-auto">
+        <button data-view="schedule" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+          <span>Schedule</span>
+          <span id="badgeSchedule" class="ml-auto text-xs px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">0</span>
+        </button>
+        <button data-view="matrix" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span>Matrix</span>
+        </button>
+        <button data-view="habits" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+          <span>Habits</span>
+        </button>
+        <button data-view="focus" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+          <span>Focus</span>
+        </button>
+        <button data-view="sync" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3m9 9a9 9 0 0 1-9-9m9 9c1.66 0 3-4.03 3-9s-1.34-9-3-9m0 18c-1.66 0-3-4.03-3-9s1.34-9 3-9"/></svg>
+          <span>Sync &amp; App</span>
+        </button>
+
+        <div class="pt-5 pb-1.5 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">Channels</div>
+        <div id="channelFilterList" class="space-y-0.5"></div>
+      </nav>
+
+      <!-- Sync Status Pill -->
+      <div class="p-3 border-t border-slate-200/80 dark:border-slate-800">
+        <div id="storageStatusBadge" class="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/70 text-xs text-slate-500 dark:text-slate-400">
+          <span class="w-2 h-2 rounded-full bg-emerald-500 shrink-0"></span>
+          <span class="truncate">Saved locally</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT COLUMN -->
+    <div class="flex-1 flex flex-col min-w-0 h-full">
+
+      <!-- TOP BAR -->
+      <header class="h-14 shrink-0 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-2 z-20">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="md:hidden w-8 h-8 rounded-xl bg-gradient-to-br from-brand-600 to-indigo-400 text-white flex items-center justify-center shrink-0">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 15"/></svg>
+          </div>
+          <div class="min-w-0">
+            <h1 id="topbarTitle" class="font-bold text-base sm:text-lg truncate leading-tight">Schedule</h1>
+            <div id="topbarDate" class="text-[11px] sm:text-xs text-slate-400 truncate"></div>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <!-- Auto-Schedule Button -->
+          <button id="btnAutoSchedule" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition active:scale-95" title="Automatically place flexible tasks into open calendar slots">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+            <span>Auto-Schedule</span>
+          </button>
+
+          <!-- Daily Rituals -->
+          <div id="ritualGroup" class="hidden sm:flex items-center gap-1.5">
+            <button id="btnPlanDay" class="px-3 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-500/10 dark:hover:bg-amber-500/20 text-amber-700 dark:text-amber-300 text-xs font-semibold transition">
+              ☀ Plan Day
+            </button>
+            <button id="btnShutdown" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition">
+              🌙 Shutdown
+            </button>
+          </div>
+
+          <!-- Replay Tour Button -->
+          <button id="btnStartTour" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 transition" title="Interactive Guided Tour">
+            <span class="w-4 h-4 rounded-full bg-brand-100 dark:bg-brand-500/20 text-brand-600 dark:text-brand-200 flex items-center justify-center text-[11px] font-bold">?</span>
+            <span class="hidden sm:inline">Tour</span>
+          </button>
+
+          <!-- Theme Toggle -->
+          <button id="btnTheme" class="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 dark:text-slate-400 transition" title="Toggle Light/Dark Mode">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- MINI FOCUS BAR (When timer is running on another tab) -->
+      <div id="miniFocusBar" class="hidden bg-brand-600 text-white px-4 py-1.5 items-center justify-between text-xs sm:text-sm shrink-0">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-emerald-300 animate-pulse"></span>
+          <span id="miniFocusTime" class="font-mono font-bold">25:00</span>
+          <span id="miniFocusTask" class="truncate opacity-90">Focusing...</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btnMiniPause" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 font-medium">Pause</button>
+          <button id="btnMiniOpen" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 font-medium">Open</button>
+        </div>
+      </div>
+
+      <!-- DYNAMIC WORKSPACE -->
+      <main id="workspace" class="flex-1 overflow-hidden relative pb-16 md:pb-0"></main>
+    </div>
+  </div>
+
+  <!-- ==================== MOBILE BOTTOM TAB BAR ==================== -->
+  <nav id="mobileBottomNav" class="md:hidden fixed bottom-0 inset-x-0 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-t border-slate-200 dark:border-slate-800 flex items-center justify-around z-30 px-1">
+    <button data-view="schedule" class="mob-btn flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[11px] font-medium">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      <span>Schedule</span>
+    </button>
+    <button data-view="matrix" class="mob-btn flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[11px] font-medium">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Matrix</span>
+    </button>
+    <button data-view="habits" class="mob-btn flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[11px] font-medium">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+      <span>Habits</span>
+    </button>
+    <button data-view="focus" class="mob-btn flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[11px] font-medium">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polygon points="10 8 16 12 10 16 10 8"/></svg>
+      <span>Focus</span>
+    </button>
+    <button data-view="sync" class="mob-btn flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[11px] font-medium">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 0 1-9 9m9-9a9 9 0 0 0-9-9m9 9H3"/></svg>
+      <span>Sync</span>
+    </button>
+  </nav>
+
+  <!-- ==================== MODAL CONTAINER ==================== -->
+  <div id="modalBackdrop" class="hidden fixed inset-0 z-50 bg-slate-900/55 backdrop-blur-[2px] flex items-center justify-center p-4">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-w-lg max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h3 id="modalTitle" class="font-bold text-base">Modal</h3>
+        <button id="btnCloseModal" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400">✕</button>
+      </div>
+      <div id="modalBody" class="p-5 overflow-y-auto flex-1"></div>
+      <div id="modalFooter" class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/80 flex items-center justify-end gap-2"></div>
+    </div>
+  </div>
+
+  <!-- ==================== INTERACTIVE SPOTLIGHT TOUR ==================== -->
+  <div id="tourRoot" class="hidden">
+    <div id="tourBackdrop" class="tour-backdrop"></div>
+    <div id="tourRing" class="tour-ring hidden"></div>
+    <div id="tourCard" class="tour-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-5">
+      <div class="flex items-center justify-between mb-2">
+        <span id="tourStepBadge" class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-brand-50 dark:bg-brand-500/20 text-brand-600 dark:text-brand-200">Step 1 of 6</span>
+        <button id="btnTourSkip" class="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 font-medium">Skip Tour</button>
+      </div>
+      <h3 id="tourTitle" class="text-base font-bold text-slate-900 dark:text-white mb-1.5"></h3>
+      <div id="tourDesc" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed mb-4"></div>
+      <div id="tourExtra" class="mb-4"></div>
+      <div class="flex items-center justify-between pt-2 border-t border-slate-100 dark:border-slate-800">
+        <button id="btnTourBack" class="px-3 py-1.5 rounded-xl text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800">← Back</button>
+        <button id="btnTourNext" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold shadow-sm">Next →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST CONTAINER ==================== -->
+  <div id="toastContainer" class="fixed bottom-20 md:bottom-5 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- ==================== APP SCRIPT (ES MODULE FOR OPTIONAL CLOUD SYNC) ==================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    /* =========================================================================
+       1. PWA MANIFEST & DYNAMIC SVG ICON SETUP
+       ========================================================================= */
+    (function setupPWA() {
+      const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#4f46e5"/><stop offset="100%" stop-color="#818cf8"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#g)"/><circle cx="256" cy="256" r="145" fill="none" stroke="#ffffff" stroke-width="34"/><polyline points="256,165 256,256 320,305" fill="none" stroke="#ffffff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+      const iconUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+      const linkIcon = document.createElement('link');
+      linkIcon.rel = 'icon';
+      linkIcon.href = iconUrl;
+      document.head.appendChild(linkIcon);
+
+      const appleIcon = document.createElement('link');
+      appleIcon.rel = 'apple-touch-icon';
+      appleIcon.href = iconUrl;
+      document.head.appendChild(appleIcon);
+
+      const manifest = {
+        name: 'FlowSama — Mindful Calendar & Tasks',
+        short_name: 'FlowSama',
+        start_url: '.',
+        display: 'standalone',
+        background_color: '#faf9f6',
+        theme_color: '#4f46e5',
+        icons: [{ src: iconUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }]
+      };
+      const blob = new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' });
+      const manifestLink = document.createElement('link');
+      manifestLink.rel = 'manifest';
+      manifestLink.href = URL.createObjectURL(blob);
+      document.head.appendChild(manifestLink);
+    })();
+
+    /* =========================================================================
+       2. CONSTANTS, DATE HELPERS & UTILITIES
+       ========================================================================= */
+    const STORAGE_KEY = 'flowsama_v2_state';
+    const GIST_KEY = 'flowsama_v2_gist_cfg';
+
+    const toLocalDate = (d = new Date()) => {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+    const parseDate = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
+    const addDays = (s, n) => { const d = parseDate(s); d.setDate(d.getDate() + n); return toLocalDate(d); };
+    const fmtDate = (s) => parseDate(s).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+    const toMins = (hhmm) => { const [h, m] = hhmm.split(':').map(Number); return h * 60 + m; };
+    const fromMins = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    const fmtDur = (m) => {
+      if (!m) return '0m';
+      const h = Math.floor(m / 60), r = m % 60;
+      return h && r ? `${h}h ${r}m` : h ? `${h}h` : `${r}m`;
+    };
+    const uid = (p = 'id') => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const esc = (s = '') => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+    function helperTip(text) {
+      return `<span class="tip-wrap ml-1" tabindex="0">
+        <span class="w-4 h-4 rounded-full bg-slate-200/80 dark:bg-slate-700 text-slate-500 dark:text-slate-300 inline-flex items-center justify-center text-[10px] font-bold cursor-help">?</span>
+        <span class="tip-bubble">${esc(text)}</span>
+      </span>`;
+    }
+
+    /* =========================================================================
+       3. DEFAULT DATA & STARTER EXAMPLES
+       ========================================================================= */
+    function defaultChannels() {
+      return [
+        { id: 'ch_study', name: 'Study', color: '#4f46e5' },
+        { id: 'ch_projects', name: 'Projects', color: '#0ea5e9' },
+        { id: 'ch_personal', name: 'Personal', color: '#10b981' },
+        { id: 'ch_health', name: 'Health', color: '#f59e0b' }
+      ];
+    }
+
+    function defaultSettings() {
+      return {
+        theme: 'light',
+        workStart: '08:00',
+        workEnd: '21:00',
+        dailyCapacityMins: 360,
+        allowSplit: true,
+        minSplitMins: 30,
+        pomodoroFocus: 25,
+        pomodoroBreak: 5,
+        breaks: [{ id: 'brk_lunch', title: 'Lunch Break', start: '12:00', end: '13:00' }],
+        tourCompleted: false
+      };
+    }
+
+    function createBlankState() {
+      return {
+        channels: defaultChannels(),
+        objectives: [],
+        tasks: [],
+        fixedEvents: [],
+        scheduledBlocks: [],
+        habits: [],
+        reflections: {},
+        settings: defaultSettings(),
+        updatedAt: Date.now()
+      };
+    }
+
+    function createStarterState() {
+      const today = toLocalDate();
+      const tomorrow = addDays(today, 1);
+      const yesterday = addDays(today, -1);
+      return {
+        channels: defaultChannels(),
+        objectives: [
+          { id: 'obj_1', title: 'Finish weekly study notes & review' },
+          { id: 'obj_2', title: 'Stay active 4 times this week' }
+        ],
+        tasks: [
+          {
+            id: 't_1', title: 'Review lecture notes & make flashcards', channelId: 'ch_study',
+            priority: 'high', durationMins: 60, actualMins: 0, dueDate: today,
+            autoSchedule: true, completed: false, quadrant: 'auto', objectiveId: 'obj_1',
+            subtasks: [
+              { id: 's1', title: 'Summarize key concepts', done: false },
+              { id: 's2', title: 'Create 10 practice cards', done: false }
+            ], notes: ''
+          },
+          {
+            id: 't_2', title: 'Work on personal project milestone', channelId: 'ch_projects',
+            priority: 'urgent', durationMins: 45, actualMins: 0, dueDate: today,
+            autoSchedule: true, completed: false, quadrant: 'auto', objectiveId: '',
+            subtasks: [], notes: ''
+          },
+          {
+            id: 't_3', title: '30-minute walk & stretch', channelId: 'ch_health',
+            priority: 'normal', durationMins: 30, actualMins: 0, dueDate: today,
+            autoSchedule: true, completed: false, quadrant: 'auto', objectiveId: 'obj_2',
+            subtasks: [], notes: ''
+          }
+        ],
+        fixedEvents: [
+          { id: 'ev_1', title: 'Morning Class / Standup', date: today, start: '10:00', end: '11:00', channelId: 'ch_study' }
+        ],
+        scheduledBlocks: [],
+        habits: [
+          { id: 'h_1', title: 'Drink 2L Water', targetPerWeek: 7, color: '#0ea5e9', history: { [yesterday]: true } },
+          { id: 'h_2', title: '20m Focused Reading', targetPerWeek: 5, color: '#4f46e5', history: { [yesterday]: true } }
+        ],
+        reflections: {},
+        settings: defaultSettings(),
+        updatedAt: Date.now()
+      };
+    }
+
+    /* =========================================================================
+       4. STATE, STORAGE (LOCAL + OPTIONAL CLOUD + GITHUB GIST)
+       ========================================================================= */
+    let state = loadLocalState();
+    let gistCfg = loadGistConfig();
+    let cloudDb = null, cloudUser = null, cloudAppId = 'flowsama-app';
+    let saveDebounce = null;
+
+    let ui = {
+      view: 'schedule', // schedule | matrix | habits | focus | sync
+      mobilePane: 'tasks', // tasks | calendar (for mobile Schedule view)
+      channelFilter: 'all',
+      calDate: toLocalDate(),
+      calMode: window.innerWidth < 768 ? 'day' : '3day',
+      showObjectives: true,
+      qaDur: 30,
+      qaPrio: 'normal',
+      qaCh: state.channels[0]?.id || 'ch_study',
+      qaAuto: true,
+      tourActive: false,
+      tourStep: 0
+    };
+
+    let timer = {
+      mode: 'focus', // focus | break
+      running: false,
+      totalSecs: (state.settings.pomodoroFocus || 25) * 60,
+      secsLeft: (state.settings.pomodoroFocus || 25) * 60,
+      elapsed: 0,
+      taskId: '',
+      interval: null
+    };
+
+    function loadLocalState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const p = JSON.parse(raw);
+          if (p && p.tasks && p.settings) return p;
+        }
+      } catch (e) {}
+      return createStarterState();
+    }
+
+    function loadGistConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(GIST_KEY)) || { token: '', gistId: '', autoSync: false, lastSync: '' };
+      } catch (e) {
+        return { token: '', gistId: '', autoSync: false, lastSync: '' };
+      }
+    }
+
+    function saveGistConfig() {
+      localStorage.setItem(GIST_KEY, JSON.stringify(gistCfg));
+    }
+
+    function updateStorageBadge(text, colorClass = 'bg-emerald-500') {
+      const el = document.getElementById('storageStatusBadge');
+      if (!el) return;
+      el.innerHTML = `<span class="w-2 h-2 rounded-full ${colorClass} shrink-0"></span><span class="truncate">${esc(text)}</span>`;
+    }
+
+    function saveState() {
+      state.updatedAt = Date.now();
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+
+      clearTimeout(saveDebounce);
+      saveDebounce = setTimeout(async () => {
+        if (cloudDb && cloudUser) {
+          try {
+            const ref = doc(cloudDb, 'artifacts', cloudAppId, 'users', cloudUser.uid, 'flowsama', 'state');
+            await setDoc(ref, { payload: JSON.stringify(state), updatedAt: state.updatedAt });
+            updateStorageBadge('Cloud synced', 'bg-emerald-500');
+          } catch (e) { /* silent fallback */ }
+        }
+        if (gistCfg.autoSync && gistCfg.token) {
+          pushToGist(true);
+        }
+      }, 900);
+    }
+
+    // Optional Firebase initialization (only if provided by host environment)
+    async function initOptionalCloud() {
+      try {
+        if (typeof __firebase_config === 'undefined') return;
+        const cfg = JSON.parse(__firebase_config);
+        cloudAppId = typeof __app_id !== 'undefined' ? __app_id : 'flowsama-app';
+        const app = initializeApp(cfg);
+        const auth = getAuth(app);
+        cloudDb = getFirestore(app);
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          cloudUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          cloudUser = cred.user;
+        }
+        if (!cloudUser) return;
+        const ref = doc(cloudDb, 'artifacts', cloudAppId, 'users', cloudUser.uid, 'flowsama', 'state');
+        const snap = await getDoc(ref);
+        if (snap.exists() && snap.data().payload) {
+          const remote = JSON.parse(snap.data().payload);
+          if ((remote.updatedAt || 0) > (state.updatedAt || 0)) {
+            state = remote;
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            render();
+          }
+        }
+        updateStorageBadge('Cloud synced', 'bg-emerald-500');
+      } catch (e) {
+        updateStorageBadge('Saved locally', 'bg-emerald-500');
+      }
+    }
+
+    /* =========================================================================
+       5. PRIVATE GITHUB GIST SYNC (PHONE <-> LAPTOP WITHOUT PUBLISHING)
+       ========================================================================= */
+    async function pushToGist(silent = false) {
+      if (!gistCfg.token) return !silent && showToast('Please enter your GitHub Token first.');
+      try {
+        updateStorageBadge('Syncing Gist...', 'bg-amber-400');
+        const headers = {
+          'Authorization': `token ${gistCfg.token.trim()}`,
+          'Accept': 'application/vnd.github+json',
+          'Content-Type': 'application/json'
+        };
+        const body = {
+          description: 'FlowSama Private Sync Backup',
+          public: false,
+          files: { 'flowsama-data.json': { content: JSON.stringify(state, null, 2) } }
+        };
+        const url = gistCfg.gistId
+          ? `https://api.github.com/gists/${gistCfg.gistId.trim()}`
+          : 'https://api.github.com/gists';
+        const res = await fetch(url, { method: gistCfg.gistId ? 'PATCH' : 'POST', headers, body: JSON.stringify(body) });
+        if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
+        const data = await res.json();
+        if (!gistCfg.gistId && data.id) gistCfg.gistId = data.id;
+        gistCfg.lastSync = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        saveGistConfig();
+        updateStorageBadge(`Gist synced ${gistCfg.lastSync}`, 'bg-emerald-500');
+        if (!silent) { showToast('Pushed to Private GitHub Gist!'); render(); }
+      } catch (err) {
+        updateStorageBadge('Gist sync error', 'bg-rose-500');
+        if (!silent) showToast('Gist push failed. Check your Token & Gist ID.');
+      }
+    }
+
+    async function pullFromGist() {
+      if (!gistCfg.token || !gistCfg.gistId) return showToast('Enter both your GitHub Token and Gist ID to pull.');
+      try {
+        updateStorageBadge('Pulling Gist...', 'bg-amber-400');
+        const res = await fetch(`https://api.github.com/gists/${gistCfg.gistId.trim()}`, {
+          headers: { 'Authorization': `token ${gistCfg.token.trim()}`, 'Accept': 'application/vnd.github+json' }
+        });
+        if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
+        const data = await res.json();
+        const file = data.files && data.files['flowsama-data.json'];
+        if (!file || !file.content) throw new Error('Backup file not found in Gist.');
+        const parsed = JSON.parse(file.content);
+        if (!parsed.tasks || !parsed.settings) throw new Error('Invalid FlowSama data.');
+        state = parsed;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        gistCfg.lastSync = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        saveGistConfig();
+        updateStorageBadge(`Gist synced ${gistCfg.lastSync}`, 'bg-emerald-500');
+        render();
+        showToast('Pulled latest data from Private Gist!');
+      } catch (err) {
+        updateStorageBadge('Gist pull error', 'bg-rose-500');
+        showToast('Gist pull failed. Verify Token & Gist ID.');
+      }
+    }
+
+    /* =========================================================================
+       6. TOASTS & GENTLE WEB AUDIO CHIME
+       ========================================================================= */
+    function showToast(msg) {
+      const box = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      el.className = 'toast-anim pointer-events-auto px-4 py-2.5 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs sm:text-sm font-medium shadow-lg';
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.25s'; setTimeout(() => el.remove(), 250); }, 2800);
+    }
+
+    function playChime() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        [523.25, 659.25, 783.99].forEach((f, i) => {
+          const osc = ctx.createOscillator(), g = ctx.createGain();
+          osc.type = 'sine'; osc.frequency.setValueAtTime(f, now + i * 0.14);
+          g.gain.setValueAtTime(0.11, now + i * 0.14);
+          g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.6);
+          osc.connect(g); g.connect(ctx.destination);
+          osc.start(now + i * 0.14); osc.stop(now + i * 0.14 + 0.65);
+        });
+      } catch (e) {}
+    }
+
+    /* =========================================================================
+       7. FLOWSAVVY-INSPIRED AUTO-SCHEDULER ENGINE
+       ========================================================================= */
+    function runAutoSchedule(silent = false) {
+      const today = toLocalDate();
+      const now = new Date();
+      const nowMins = Math.ceil((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+
+      // Keep pinned blocks for incomplete tasks
+      const pinned = state.scheduledBlocks.filter(b => {
+        const t = state.tasks.find(x => x.id === b.taskId);
+        return b.locked && t && !t.completed;
+      });
+      const pinnedIds = new Set(pinned.map(b => b.taskId));
+      const newBlocks = [...pinned];
+
+      const prioW = { urgent: 3, high: 2, normal: 1 };
+      const flexTasks = state.tasks
+        .filter(t => !t.completed && t.autoSchedule && !pinnedIds.has(t.id))
+        .sort((a, b) => {
+          const da = a.dueDate || '9999-12-31', db = b.dueDate || '9999-12-31';
+          if (da !== db) return da.localeCompare(db);
+          return (prioW[b.priority] || 1) - (prioW[a.priority] || 1);
+        });
+
+      const days = Array.from({ length: 7 }, (_, i) => addDays(today, i));
+      const daySlots = {};
+      const wStart = toMins(state.settings.workStart || '08:00');
+      const wEnd = toMins(state.settings.workEnd || '21:00');
+
+      days.forEach(d => {
+        let start = d === today ? Math.max(wStart, nowMins) : wStart;
+        if (start >= wEnd) { daySlots[d] = []; return; }
+
+        const busy = [];
+        state.fixedEvents.filter(ev => ev.date === d).forEach(ev => busy.push([toMins(ev.start), toMins(ev.end)]));
+        (state.settings.breaks || []).forEach(br => busy.push([toMins(br.start), toMins(br.end)]));
+        pinned.filter(b => b.date === d).forEach(b => busy.push([toMins(b.start), toMins(b.end)]));
+        busy.sort((a, b) => a[0] - b[0]);
+
+        const free = [];
+        let cur = start;
+        for (const [bs, be] of busy) {
+          if (be <= cur) continue;
+          if (bs >= wEnd) break;
+          if (bs > cur) free.push([cur, Math.min(bs, wEnd)]);
+          cur = Math.max(cur, be);
+        }
+        if (cur < wEnd) free.push([cur, wEnd]);
+        daySlots[d] = free;
+      });
+
+      const allowSplit = state.settings.allowSplit;
+      const minSplit = Math.max(15, Number(state.settings.minSplitMins) || 30);
+      let placed = 0;
+
+      for (const t of flexTasks) {
+        let rem = Math.max(15, Number(t.durationMins) || 30);
+        const parts = [];
+        for (const d of days) {
+          if (rem <= 0) break;
+          const slots = daySlots[d];
+          for (let i = 0; i < slots.length && rem > 0; i++) {
+            const [s, e] = slots[i];
+            const avail = e - s;
+            if (avail >= rem) {
+              parts.push({ date: d, start: s, end: s + rem });
+              slots[i][0] = s + rem;
+              rem = 0;
+            } else if (allowSplit && avail >= minSplit) {
+              const take = Math.floor(avail / 15) * 15;
+              if (take >= minSplit) {
+                parts.push({ date: d, start: s, end: s + take });
+                slots[i][0] = s + take;
+                rem -= take;
+              }
+            }
+          }
+        }
+        if (parts.length) {
+          placed++;
+          parts.forEach((p, idx) => {
+            newBlocks.push({
+              id: uid('blk'), taskId: t.id, date: p.date,
+              start: fromMins(p.start), end: fromMins(p.end),
+              partIndex: parts.length > 1 ? idx + 1 : 0,
+              partTotal: parts.length > 1 ? parts.length : 0,
+              locked: false
+            });
+          });
+        }
+      }
+
+      state.scheduledBlocks = newBlocks;
+      saveState();
+      render();
+      if (!silent) showToast(`⚡ Auto-scheduled ${placed} flexible task${placed === 1 ? '' : 's'} into open slots!`);
+    }
+
+    /* =========================================================================
+       8. QUICK-ADD PARSER & TASK HELPERS
+       ========================================================================= */
+    function parseQuickInput(raw) {
+      let text = raw.trim();
+      let priority = null, durationMins = null, dueDate = null, channelId = null;
+
+      const pm = text.match(/!(urgent|high|normal|med)\b/i);
+      if (pm) { priority = pm[1].toLowerCase() === 'med' ? 'normal' : pm[1].toLowerCase(); text = text.replace(pm[0], ''); }
+
+      const dm = text.match(/\b(\d+(?:\.\d+)?)(h|m)\b/i);
+      if (dm) { durationMins = dm[2].toLowerCase() === 'h' ? Math.round(parseFloat(dm[1]) * 60) : Math.round(parseFloat(dm[1])); text = text.replace(dm[0], ''); }
+
+      if (/\btomorrow\b/i.test(text)) { dueDate = addDays(toLocalDate(), 1); text = text.replace(/\btomorrow\b/i, ''); }
+      else if (/\btoday\b/i.test(text)) { dueDate = toLocalDate(); text = text.replace(/\btoday\b/i, ''); }
+
+      const cm = text.match(/#([a-zA-Z0-9_-]+)/);
+      if (cm) {
+        const found = state.channels.find(c => c.name.toLowerCase() === cm[1].toLowerCase());
+        if (found) channelId = found.id;
+        text = text.replace(cm[0], '');
+      }
+      return { title: text.replace(/\s+/g, ' ').trim(), priority, durationMins, dueDate, channelId };
+    }
+
+    const getCh = (id) => state.channels.find(c => c.id === id) || { name: 'General', color: '#64748b' };
+
+    function getQuadrant(t) {
+      if (t.quadrant && t.quadrant !== 'auto') return t.quadrant;
+      const soon = addDays(toLocalDate(), 1);
+      const urgent = t.priority === 'urgent' || (t.dueDate && t.dueDate <= soon);
+      const imp = t.priority === 'urgent' || t.priority === 'high' || !!t.objectiveId;
+      if (urgent && imp) return 'q1';
+      if (!urgent && imp) return 'q2';
+      if (urgent && !imp) return 'q3';
+      return 'q4';
+    }
+
+    function toggleTask(id) {
+      const t = state.tasks.find(x => x.id === id);
+      if (!t) return;
+      t.completed = !t.completed;
+      if (t.completed && !t.actualMins) t.actualMins = t.durationMins;
+      saveState(); render();
+    }
+
+    function deleteTask(id) {
+      state.tasks = state.tasks.filter(x => x.id !== id);
+      state.scheduledBlocks = state.scheduledBlocks.filter(b => b.taskId !== id);
+      saveState(); render();
+      showToast('Task removed.');
+    }
+
+    /* =========================================================================
+       9. MAIN RENDER ENGINE
+       ========================================================================= */
+    function applyTheme() {
+      document.documentElement.classList.toggle('dark', state.settings.theme === 'dark');
+    }
+
+    function render() {
+      applyTheme();
+      renderNav();
+      renderTopbar();
+      renderMiniFocus();
+
+      const ws = document.getElementById('workspace');
+      if (ui.view === 'schedule') {
+        ws.innerHTML = buildScheduleHTML();
+        bindScheduleEvents();
+      } else if (ui.view === 'matrix') {
+        ws.innerHTML = `<div class="h-full overflow-y-auto p-4 sm:p-6"><div class="max-w-5xl mx-auto">${buildMatrixHTML()}</div></div>`;
+        bindMatrixEvents();
+      } else if (ui.view === 'habits') {
+        ws.innerHTML = `<div class="h-full overflow-y-auto p-4 sm:p-6"><div class="max-w-5xl mx-auto">${buildHabitsHTML()}</div></div>`;
+        bindHabitsEvents();
+      } else if (ui.view === 'focus') {
+        ws.innerHTML = `<div class="h-full overflow-y-auto p-4 sm:p-6"><div class="max-w-xl mx-auto">${buildFocusHTML()}</div></div>`;
+        bindFocusEvents();
+      } else if (ui.view === 'sync') {
+        ws.innerHTML = `<div class="h-full overflow-y-auto p-4 sm:p-6"><div class="max-w-3xl mx-auto">${buildSyncHTML()}</div></div>`;
+        bindSyncEvents();
+      }
+
+      if (ui.tourActive) positionTour();
+    }
+
+    function renderNav() {
+      const activeCount = state.tasks.filter(t => !t.completed).length;
+      const badge = document.getElementById('badgeSchedule');
+      if (badge) badge.textContent = activeCount;
+
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        const active = btn.dataset.view === ui.view;
+        btn.className = `nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition ${
+          active ? 'bg-brand-50 dark:bg-brand-500/15 text-brand-600 dark:text-brand-200 font-semibold' : 'text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+        }`;
+      });
+      document.querySelectorAll('.mob-btn').forEach(btn => {
+        const active = btn.dataset.view === ui.view;
+        btn.className = `mob-btn flex flex-col items-center justify-center gap-0.5 px-2 py-1.5 rounded-xl text-[11px] font-medium ${
+          active ? 'text-brand-600 dark:text-brand-400 font-semibold' : 'text-slate-400'
+        }`;
+      });
+
+      const chBox = document.getElementById('channelFilterList');
+      if (chBox) {
+        chBox.innerHTML = `
+          <button data-ch="all" class="ch-filter w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium ${ui.channelFilter === 'all' ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+            <span class="w-2.5 h-2.5 rounded-full bg-slate-400"></span> All Channels
+          </button>
+          ${state.channels.map(c => `
+            <button data-ch="${c.id}" class="ch-filter w-full flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium ${ui.channelFilter === c.id ? 'bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-white' : 'text-slate-500 hover:bg-slate-50 dark:hover:bg-slate-800/50'}">
+              <span class="w-2.5 h-2.5 rounded-full" style="background:${c.color}"></span> #${esc(c.name)}
+            </button>
+          `).join('')}
+        `;
+        chBox.querySelectorAll('.ch-filter').forEach(b => b.onclick = () => { ui.channelFilter = b.dataset.ch; render(); });
+      }
+    }
+
+    function renderTopbar() {
+      const titles = { schedule: 'Schedule', matrix: 'Eisenhower Matrix', habits: 'Habits', focus: 'Focus Timer', sync: 'Sync & App' };
+      document.getElementById('topbarTitle').textContent = titles[ui.view] || 'FlowSama';
+      document.getElementById('topbarDate').textContent = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+    }
+
+    /* =========================================================================
+       10. VIEW 1: SCHEDULE (TASKS + INTERACTIVE CALENDAR)
+       ========================================================================= */
+    function buildScheduleHTML() {
+      const today = toLocalDate();
+      const flexAll = state.tasks.filter(t => ui.channelFilter === 'all' || t.channelId === ui.channelFilter);
+      const activeTasks = flexAll.filter(t => !t.completed);
+      const doneTasks = flexAll.filter(t => t.completed);
+      const todayEvents = state.fixedEvents.filter(e => e.date === ui.calDate);
+
+      const plannedMins = activeTasks.filter(t => !t.dueDate || t.dueDate <= today).reduce((a, t) => a + (Number(t.durationMins) || 0), 0);
+      const capMins = state.settings.dailyCapacityMins || 360;
+      const pct = Math.min(100, Math.round((plannedMins / capMins) * 100));
+      const over = plannedMins > capMins;
+
+      const isMob = window.innerWidth < 1024;
+      const showTasks = !isMob || ui.mobilePane === 'tasks';
+      const showCal = !isMob || ui.mobilePane === 'calendar';
+
+      return `
+        <div class="flex flex-col h-full">
+          <!-- Mobile Segmented Switch (Tasks / Calendar) + Mobile Rituals -->
+          <div class="lg:hidden flex items-center justify-between gap-2 px-3 py-2 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 shrink-0">
+            <div class="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800">
+              <button data-mpane="tasks" class="mpane-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${ui.mobilePane === 'tasks' ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-sm' : 'text-slate-500'}">Tasks (${activeTasks.length})</button>
+              <button data-mpane="calendar" class="mpane-btn px-3.5 py-1.5 rounded-lg text-xs font-semibold transition ${ui.mobilePane === 'calendar' ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-sm' : 'text-slate-500'}">Calendar</button>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <button id="btnMobPlan" class="px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-300 text-xs font-semibold">☀ Plan</button>
+              <button id="btnMobShut" class="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-semibold">🌙 End</button>
+            </div>
+          </div>
+
+          <!-- Split Container -->
+          <div class="flex-1 flex overflow-hidden">
+
+            <!-- LEFT PANEL: QUICK ADD + CAPACITY + FIXED vs FLEXIBLE -->
+            <section class="${showTasks ? 'flex' : 'hidden'} flex-col w-full lg:w-[410px] xl:w-[440px] shrink-0 border-r border-slate-200/80 dark:border-slate-800 bg-[#faf9f6] dark:bg-slate-950 h-full overflow-hidden">
+
+              <!-- Capacity Meter -->
+              <div class="px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                <div class="flex items-center justify-between text-xs mb-1.5">
+                  <span class="font-semibold text-slate-600 dark:text-slate-300 flex items-center">
+                    Today's Capacity ${helperTip('Sunsama-style guardrail: keeps your daily workload realistic so you avoid burnout.')}
+                  </span>
+                  <span class="font-semibold ${over ? 'text-amber-600 dark:text-amber-400' : 'text-slate-500'}">
+                    ${fmtDur(plannedMins)} / ${fmtDur(capMins)} ${over ? '· Heavy' : ''}
+                  </span>
+                </div>
+                <div class="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div class="h-full rounded-full transition-all duration-300 ${over ? 'bg-amber-500' : 'bg-brand-600'}" style="width:${pct}%"></div>
+                </div>
+              </div>
+
+              <!-- Quick-Add with Clickable Chips -->
+              <div id="quickAddBox" class="p-4 bg-white dark:bg-slate-900 border-b border-slate-200/80 dark:border-slate-800 shrink-0">
+                <form id="qaForm" class="space-y-2.5">
+                  <div class="flex gap-2">
+                    <input id="qaInput" type="text" placeholder="Add a flexible task... (or type 45m !high #Study)" autocomplete="off"
+                      class="flex-1 px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-500" />
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold transition">Add</button>
+                  </div>
+
+                  <!-- Clickable Chips (No Memorizing Needed) -->
+                  <div class="flex flex-wrap items-center gap-1.5 text-[11.5px]">
+                    ${[15, 30, 60].map(d => `
+                      <button type="button" data-qadur="${d}" class="qa-dur px-2 py-1 rounded-lg border transition font-medium ${ui.qaDur === d ? 'bg-brand-50 dark:bg-brand-500/20 border-brand-200 dark:border-brand-500/40 text-brand-700 dark:text-brand-200' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'}">${fmtDur(d)}</button>
+                    `).join('')}
+                    <span class="text-slate-300 dark:text-slate-700">|</span>
+                    ${[{k:'urgent',l:'Urgent'},{k:'high',l:'High'},{k:'normal',l:'Normal'}].map(p => `
+                      <button type="button" data-qaprio="${p.k}" class="qa-prio px-2 py-1 rounded-lg border transition font-medium ${ui.qaPrio === p.k ? 'bg-amber-50 dark:bg-amber-500/20 border-amber-200 dark:border-amber-500/40 text-amber-700 dark:text-amber-300' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-500'}">${p.l}</button>
+                    `).join('')}
+                    <span class="text-slate-300 dark:text-slate-700">|</span>
+                    <select id="qaChSelect" class="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium focus:outline-none">
+                      ${state.channels.map(c => `<option value="${c.id}" ${ui.qaCh === c.id ? 'selected' : ''}>#${esc(c.name)}</option>`).join('')}
+                    </select>
+                  </div>
+                </form>
+              </div>
+
+              <!-- Scrollable List Area -->
+              <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+                <!-- Collapsible Weekly Objectives -->
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-3.5">
+                  <div class="flex items-center justify-between">
+                    <button id="btnToggleObj" class="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                      <span>${ui.showObjectives ? '▾' : '▸'}</span> Weekly Objectives (${state.objectives.length})
+                    </button>
+                    <button id="btnEditObj" class="text-xs font-semibold text-brand-600 hover:underline">Edit</button>
+                  </div>
+                  ${ui.showObjectives ? `
+                    <div class="mt-2.5 space-y-2">
+                      ${state.objectives.length === 0 ? `<div class="text-xs text-slate-400">Set 1–3 big goals for your week to stay aligned.</div>` :
+                        state.objectives.map(o => {
+                          const linked = state.tasks.filter(t => t.objectiveId === o.id);
+                          const done = linked.filter(t => t.completed).length;
+                          const p = linked.length ? Math.round((done / linked.length) * 100) : 0;
+                          return `
+                            <div class="flex items-center gap-2 text-xs">
+                              <span class="flex-1 truncate text-slate-700 dark:text-slate-200">${esc(o.title)}</span>
+                              <div class="w-14 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden"><div class="h-full bg-emerald-500" style="width:${p}%"></div></div>
+                              <span class="text-[11px] text-slate-400 w-7 text-right">${p}%</span>
+                            </div>
+                          `;
+                        }).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+
+                <!-- FIXED EVENTS SECTION -->
+                <div id="fixedSection">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center">
+                      📌 Fixed Events ${helperTip('Classes, meetings, or appointments with a set time. Auto-Schedule always works around them.')}
+                    </div>
+                    <button id="btnAddFixed" class="text-xs font-semibold text-brand-600 hover:underline">+ Add Event</button>
+                  </div>
+                  <div class="space-y-2">
+                    ${todayEvents.length === 0 ? `
+                      <div class="text-xs text-slate-400 bg-white/60 dark:bg-slate-900/50 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl p-3 text-center">
+                        No fixed events on ${fmtDate(ui.calDate)}. Click "+ Add Event" or tap any calendar slot.
+                      </div>
+                    ` : todayEvents.map(ev => {
+                      const ch = getCh(ev.channelId);
+                      return `
+                        <div data-ev-id="${ev.id}" class="ev-item cursor-pointer flex items-center gap-3 p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 hover:border-slate-300 transition shadow-sm">
+                          <span class="w-1.5 h-8 rounded-full shrink-0" style="background:${ch.color}"></span>
+                          <div class="flex-1 min-w-0">
+                            <div class="text-sm font-semibold truncate">${esc(ev.title)}</div>
+                            <div class="text-xs text-slate-400">${ev.start} – ${ev.end} · #${esc(ch.name)}</div>
+                          </div>
+                          <span class="text-xs text-slate-400">🔒</span>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- FLEXIBLE TASKS SECTION -->
+                <div id="flexibleSection">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center">
+                      ⚡ Flexible Tasks ${helperTip('Tasks without a fixed time. Click Auto-Schedule and FlowSama fits them into your open calendar hours.')}
+                    </div>
+                    <span class="text-xs text-slate-400">${activeTasks.length} active</span>
+                  </div>
+                  <div class="space-y-2">
+                    ${activeTasks.length === 0 ? `
+                      <div class="text-xs text-slate-400 bg-white/60 dark:bg-slate-900/50 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl p-5 text-center">
+                        Your list is clear! Add a task above and hit <strong>Auto-Schedule</strong>.
+                      </div>
+                    ` : activeTasks.map(t => buildTaskRow(t)).join('')}
+                  </div>
+
+                  ${doneTasks.length ? `
+                    <details class="mt-4">
+                      <summary class="text-xs font-semibold text-slate-400 cursor-pointer select-none mb-2">Completed (${doneTasks.length})</summary>
+                      <div class="space-y-2 opacity-65">${doneTasks.map(t => buildTaskRow(t)).join('')}</div>
+                    </details>
+                  ` : ''}
+                </div>
+              </div>
+            </section>
+
+            <!-- RIGHT PANEL: INTERACTIVE CALENDAR TIMELINE -->
+            <section id="calendarPanel" class="${showCal ? 'flex' : 'hidden'} flex-col flex-1 bg-white dark:bg-slate-900 h-full overflow-hidden min-w-0">
+              ${buildCalendarInnerHTML()}
+            </section>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildTaskRow(t) {
+      const ch = getCh(t.channelId);
+      const subTotal = (t.subtasks || []).length;
+      const subDone = (t.subtasks || []).filter(s => s.done).length;
+      return `
+        <div class="bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 rounded-xl p-3 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition">
+          <div class="flex items-start gap-2.5">
+            <button data-toggle="${t.id}" class="mt-0.5 w-5 h-5 rounded-full border-2 flex items-center justify-center shrink-0 transition ${t.completed ? 'bg-emerald-500 border-emerald-500 text-white' : 'border-slate-300 dark:border-slate-600 hover:border-brand-500'}">
+              ${t.completed ? '✓' : ''}
+            </button>
+            <div data-edit="${t.id}" class="flex-1 min-w-0 cursor-pointer">
+              <div class="text-sm font-medium leading-snug ${t.completed ? 'line-through text-slate-400' : ''}">${esc(t.title)}</div>
+              <div class="flex flex-wrap items-center gap-1.5 mt-1.5 text-[11px]">
+                <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
+                  <span class="w-1.5 h-1.5 rounded-full" style="background:${ch.color}"></span>#${esc(ch.name)}
+                </span>
+                <span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 font-medium">${fmtDur(t.durationMins)}</span>
+                ${t.priority === 'urgent' ? '<span class="px-2 py-0.5 rounded-full bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 font-semibold">Urgent</span>' : ''}
+                ${t.priority === 'high' ? '<span class="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-500/15 text-amber-700 dark:text-amber-300 font-semibold">High</span>' : ''}
+                ${subTotal ? `<span class="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500">☑ ${subDone}/${subTotal}</span>` : ''}
+              </div>
+            </div>
+            <div class="flex items-center gap-0.5 shrink-0">
+              <button data-focus="${t.id}" class="p-1.5 rounded-lg hover:bg-brand-50 dark:hover:bg-brand-500/20 text-slate-400 hover:text-brand-600" title="Start Focus Timer">▶</button>
+              <button data-del="${t.id}" class="p-1.5 rounded-lg hover:bg-rose-50 dark:hover:bg-rose-500/20 text-slate-400 hover:text-rose-500" title="Delete">✕</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function buildCalendarInnerHTML() {
+      const count = ui.calMode === 'day' ? 1 : ui.calMode === '3day' ? 3 : 7;
+      const dates = Array.from({ length: count }, (_, i) => addDays(ui.calDate, i));
+      const today = toLocalDate();
+      const now = new Date();
+      const nowTop = ((now.getHours() * 60 + now.getMinutes()) / 60) * 58;
+      const wStartPx = (toMins(state.settings.workStart || '08:00') / 60) * 58;
+      const wEndPx = (toMins(state.settings.workEnd || '21:00') / 60) * 58;
+
+      return `
+        <div class="px-4 py-2.5 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <div class="flex items-center gap-1.5">
+            <button id="calToday" class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">Today</button>
+            <button id="calPrev" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs">◀</button>
+            <button id="calNext" class="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-xs">▶</button>
+            <span class="text-xs sm:text-sm font-semibold ml-1">${fmtDate(dates[0])}${dates.length > 1 ? ' – ' + fmtDate(dates[dates.length - 1]) : ''}</span>
+          </div>
+          <div class="inline-flex p-0.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-xs">
+            ${['day', '3day', 'week'].map(m => `
+              <button data-calmode="${m}" class="cal-mode-btn px-2.5 py-1 rounded-lg font-medium ${m === 'week' ? 'hidden sm:inline-block' : ''} ${ui.calMode === m ? 'bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-sm' : 'text-slate-500'}">${m === 'day' ? 'Day' : m === '3day' ? '3-Day' : 'Week'}</button>
+            `).join('')}
+          </div>
+        </div>
+
+        <!-- Day Headers -->
+        <div class="flex border-b border-slate-200/80 dark:border-slate-800 pl-14 shrink-0">
+          ${dates.map(d => {
+            const dt = parseDate(d);
+            const isT = d === today;
+            return `
+              <div class="flex-1 text-center py-2 border-l border-slate-100 dark:border-slate-800">
+                <div class="text-[11px] uppercase font-semibold text-slate-400">${dt.toLocaleDateString(undefined, { weekday: 'short' })}</div>
+                <div class="inline-flex items-center justify-center w-7 h-7 rounded-full text-xs font-bold mt-0.5 ${isT ? 'bg-brand-600 text-white' : ''}">${dt.getDate()}</div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+
+        <!-- Timeline Scroll -->
+        <div id="calScroll" class="flex-1 overflow-y-auto relative">
+          <div class="flex relative" style="height: calc(var(--hour-h) * 24);">
+            <!-- Hour Labels -->
+            <div class="w-14 shrink-0 relative bg-white dark:bg-slate-900">
+              ${Array.from({ length: 24 }, (_, h) => `
+                <div class="absolute right-2 -translate-y-1/2 text-[11px] text-slate-400 font-medium" style="top:${h * 58}px;">
+                  ${h === 0 ? '' : h < 12 ? h + ' AM' : h === 12 ? '12 PM' : (h - 12) + ' PM'}
+                </div>
+              `).join('')}
+            </div>
+
+            <!-- Day Columns -->
+            <div class="flex-1 flex relative">
+              ${dates.map(d => {
+                const fixed = state.fixedEvents.filter(e => e.date === d);
+                const blocks = state.scheduledBlocks.filter(b => b.date === d);
+                return `
+                  <div data-calday="${d}" class="cal-col flex-1 relative border-l border-slate-100 dark:border-slate-800 cal-grid-bg min-w-0">
+                    <!-- Off-hours shading -->
+                    <div class="absolute inset-x-0 top-0 bg-slate-100/55 dark:bg-slate-800/40 pointer-events-none" style="height:${wStartPx}px;"></div>
+                    <div class="absolute inset-x-0 bg-slate-100/55 dark:bg-slate-800/40 pointer-events-none" style="top:${wEndPx}px;bottom:0;"></div>
+
+                    <!-- Breaks -->
+                    ${(state.settings.breaks || []).map(br => {
+                      const top = (toMins(br.start) / 60) * 58;
+                      const h = ((toMins(br.end) - toMins(br.start)) / 60) * 58;
+                      return `<div class="cal-break-stripe absolute inset-x-1 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 flex items-center justify-center text-[11px] text-slate-400 font-medium pointer-events-none" style="top:${top}px;height:${Math.max(20, h)}px;">${esc(br.title)}</div>`;
+                    }).join('')}
+
+                    <!-- Now Line -->
+                    ${d === today ? `<div class="absolute inset-x-0 h-0.5 bg-rose-500 z-20 pointer-events-none" style="top:${nowTop}px;"><span class="w-2.5 h-2.5 rounded-full bg-rose-500 absolute -left-1 -top-1"></span></div>` : ''}
+
+                    <!-- Fixed Events (Solid) -->
+                    ${fixed.map(ev => {
+                      const top = (toMins(ev.start) / 60) * 58;
+                      const h = ((toMins(ev.end) - toMins(ev.start)) / 60) * 58;
+                      const ch = getCh(ev.channelId);
+                      return `
+                        <div data-ev-id="${ev.id}" class="ev-item absolute inset-x-1 rounded-xl px-2 py-1 text-xs cursor-pointer z-10 bg-slate-100 dark:bg-slate-800 border-l-4 shadow-sm overflow-hidden" style="top:${top}px;height:${Math.max(26, h)}px;border-left-color:${ch.color};">
+                          <div class="font-semibold truncate flex items-center gap-1">🔒 ${esc(ev.title)}</div>
+                          <div class="text-[10.5px] text-slate-500 truncate">${ev.start} – ${ev.end}</div>
+                        </div>
+                      `;
+                    }).join('')}
+
+                    <!-- Auto-Scheduled Flexible Tasks (Dashed/Soft) -->
+                    ${blocks.map(b => {
+                      const t = state.tasks.find(x => x.id === b.taskId);
+                      if (!t) return '';
+                      const top = (toMins(b.start) / 60) * 58;
+                      const h = ((toMins(b.end) - toMins(b.start)) / 60) * 58;
+                      const ch = getCh(t.channelId);
+                      const part = b.partTotal > 1 ? ` (${b.partIndex}/${b.partTotal})` : '';
+                      return `
+                        <div data-blk-id="${b.id}" class="blk-item absolute inset-x-1 rounded-xl px-2 py-1 text-xs cursor-pointer z-10 bg-brand-50/95 dark:bg-brand-500/20 border ${b.locked ? 'border-solid' : 'border-dashed'} border-brand-300 dark:border-brand-500/40 border-l-4 shadow-sm overflow-hidden ${t.completed ? 'opacity-50 line-through' : ''}" style="top:${top}px;height:${Math.max(26, h)}px;border-left-color:${ch.color};">
+                          <div class="font-semibold truncate text-slate-800 dark:text-slate-100">${b.locked ? '📌 ' : '⚡ '}${esc(t.title)}${part}</div>
+                          <div class="text-[10.5px] text-slate-500 dark:text-slate-300 truncate">${b.start} – ${b.end}</div>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindScheduleEvents() {
+      document.querySelectorAll('.mpane-btn').forEach(b => b.onclick = () => { ui.mobilePane = b.dataset.mpane; render(); });
+      const mobPlan = document.getElementById('btnMobPlan');
+      if (mobPlan) mobPlan.onclick = () => openPlanModal(1);
+      const mobShut = document.getElementById('btnMobShut');
+      if (mobShut) mobShut.onclick = openShutdownModal;
+
+      // Quick-Add Chips
+      document.querySelectorAll('.qa-dur').forEach(b => b.onclick = () => { ui.qaDur = Number(b.dataset.qadur); render(); });
+      document.querySelectorAll('.qa-prio').forEach(b => b.onclick = () => { ui.qaPrio = b.dataset.qaprio; render(); });
+      const chSel = document.getElementById('qaChSelect');
+      if (chSel) chSel.onchange = (e) => { ui.qaCh = e.target.value; };
+
+      const qaForm = document.getElementById('qaForm');
+      if (qaForm) {
+        qaForm.onsubmit = (e) => {
+          e.preventDefault();
+          const inp = document.getElementById('qaInput');
+          const p = parseQuickInput(inp.value);
+          if (!p.title) return;
+          state.tasks.unshift({
+            id: uid('t'), title: p.title,
+            channelId: p.channelId || ui.qaCh,
+            priority: p.priority || ui.qaPrio,
+            durationMins: p.durationMins || ui.qaDur,
+            actualMins: 0, dueDate: p.dueDate || toLocalDate(),
+            autoSchedule: true, completed: false, quadrant: 'auto',
+            objectiveId: '', subtasks: [], notes: ''
+          });
+          inp.value = '';
+          saveState(); render();
+          showToast('Task added! Click Auto-Schedule to place it on your calendar.');
+        };
+      }
+
+      const tObj = document.getElementById('btnToggleObj');
+      if (tObj) tObj.onclick = () => { ui.showObjectives = !ui.showObjectives; render(); };
+      const eObj = document.getElementById('btnEditObj');
+      if (eObj) eObj.onclick = openObjectivesModal;
+      const aFix = document.getElementById('btnAddFixed');
+      if (aFix) aFix.onclick = () => openEventModal(null, ui.calDate, '10:00');
+
+      document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = (e) => { e.stopPropagation(); toggleTask(b.dataset.toggle); });
+      document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openTaskModal(b.dataset.edit));
+      document.querySelectorAll('[data-del]').forEach(b => b.onclick = (e) => { e.stopPropagation(); deleteTask(b.dataset.del); });
+      document.querySelectorAll('[data-focus]').forEach(b => b.onclick = (e) => { e.stopPropagation(); startFocusTask(b.dataset.focus); });
+
+      // Calendar controls
+      const sc = document.getElementById('calScroll');
+      if (sc && !sc.dataset.init) { sc.scrollTop = Math.max(0, (new Date().getHours() - 1) * 58); sc.dataset.init = '1'; }
+      const cToday = document.getElementById('calToday');
+      if (cToday) cToday.onclick = () => { ui.calDate = toLocalDate(); render(); };
+      const cPrev = document.getElementById('calPrev');
+      if (cPrev) cPrev.onclick = () => { ui.calDate = addDays(ui.calDate, ui.calMode === 'day' ? -1 : ui.calMode === '3day' ? -3 : -7); render(); };
+      const cNext = document.getElementById('calNext');
+      if (cNext) cNext.onclick = () => { ui.calDate = addDays(ui.calDate, ui.calMode === 'day' ? 1 : ui.calMode === '3day' ? 3 : 7); render(); };
+      document.querySelectorAll('.cal-mode-btn').forEach(b => b.onclick = () => { ui.calMode = b.dataset.calmode; render(); });
+
+      document.querySelectorAll('.cal-col').forEach(col => {
+        col.onclick = (e) => {
+          if (e.target !== col) return;
+          const y = e.clientY - col.getBoundingClientRect().top;
+          const mins = Math.floor(((y / 58) * 60) / 30) * 30;
+          openEventModal(null, col.dataset.calday, fromMins(Math.max(0, Math.min(1380, mins))));
+        };
+      });
+      document.querySelectorAll('.ev-item').forEach(el => el.onclick = (e) => { e.stopPropagation(); openEventModal(el.dataset.evId); });
+      document.querySelectorAll('.blk-item').forEach(el => el.onclick = (e) => { e.stopPropagation(); openBlockModal(el.dataset.blkId); });
+    }
+
+    /* =========================================================================
+       11. VIEW 2: EISENHOWER MATRIX
+       ========================================================================= */
+    function buildMatrixHTML() {
+      const active = state.tasks.filter(t => !t.completed);
+      const quads = [
+        { k: 'q1', title: 'Do First', sub: 'Urgent & Important', badge: 'bg-rose-50 text-rose-600 dark:bg-rose-500/15 dark:text-rose-300' },
+        { k: 'q2', title: 'Schedule', sub: 'Not Urgent & Important', badge: 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300' },
+        { k: 'q3', title: 'Delegate / Quick', sub: 'Urgent & Less Important', badge: 'bg-amber-50 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' },
+        { k: 'q4', title: 'Later', sub: 'Neither Urgent nor Important', badge: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300' }
+      ];
+      return `
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 class="text-lg font-bold">Eisenhower Matrix</h2>
+            <p class="text-xs text-slate-500">Focus on what truly matters. Click any task to edit or change its quadrant.</p>
+          </div>
+          <button id="btnMatAdd" class="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ New Task</button>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          ${quads.map(q => {
+            const items = active.filter(t => getQuadrant(t) === q.k);
+            return `
+              <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 min-h-[220px] flex flex-col">
+                <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-bold ${q.badge}">${q.title}</span>
+                    <div class="text-[11px] text-slate-400 mt-1">${q.sub}</div>
+                  </div>
+                  <span class="text-xs font-semibold text-slate-400">${items.length}</span>
+                </div>
+                <div class="space-y-2 flex-1">
+                  ${items.length ? items.map(t => buildTaskRow(t)).join('') : `<div class="text-xs text-slate-400 py-6 text-center">No tasks here.</div>`}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
+    }
+
+    function bindMatrixEvents() {
+      document.getElementById('btnMatAdd').onclick = () => openTaskModal(null);
+      document.querySelectorAll('[data-toggle]').forEach(b => b.onclick = (e) => { e.stopPropagation(); toggleTask(b.dataset.toggle); });
+      document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => openTaskModal(b.dataset.edit));
+      document.querySelectorAll('[data-del]').forEach(b => b.onclick = (e) => { e.stopPropagation(); deleteTask(b.dataset.del); });
+      document.querySelectorAll('[data-focus]').forEach(b => b.onclick = (e) => { e.stopPropagation(); startFocusTask(b.dataset.focus); });
+    }
+
+    /* =========================================================================
+       12. VIEW 3: HABITS TRACKER
+       ========================================================================= */
+    function habitStreak(h) {
+      let s = 0, d = toLocalDate();
+      if (!h.history[d]) d = addDays(d, -1);
+      while (h.history[d]) { s++; d = addDays(d, -1); }
+      return s;
+    }
+
+    function buildHabitsHTML() {
+      const today = toLocalDate();
+      const last7 = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
+      return `
+        <div class="flex items-center justify-between mb-5">
+          <div>
+            <h2 class="text-lg font-bold">Daily Habits</h2>
+            <p class="text-xs text-slate-500">Tap any day square to check in and keep your streak alive.</p>
+          </div>
+          <button id="btnAddHabit" class="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">+ Add Habit</button>
+        </div>
+        ${state.habits.length === 0 ? `
+          <div class="bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-10 text-center text-sm text-slate-400">
+            No habits yet. Click <strong>+ Add Habit</strong> to start building consistency.
+          </div>
+        ` : `
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            ${state.habits.map(h => {
+              const st = habitStreak(h);
+              const done7 = last7.filter(d => h.history[d]).length;
+              return `
+                <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <div class="font-bold text-sm">${esc(h.title)}</div>
+                      <div class="text-xs text-slate-400 mt-0.5">🔥 ${st} day streak · ${done7}/${h.targetPerWeek || 7} this week</div>
+                    </div>
+                    <button data-del-hab="${h.id}" class="text-xs text-slate-400 hover:text-rose-500 p-1">✕</button>
+                  </div>
+                  <div class="flex items-center justify-between gap-1.5 mt-4">
+                    ${last7.map(d => {
+                      const ok = !!h.history[d];
+                      const lbl = parseDate(d).toLocaleDateString(undefined, { weekday: 'narrow' });
+                      return `
+                        <div class="flex flex-col items-center gap-1">
+                          <span class="text-[10px] text-slate-400">${lbl}</span>
+                          <button data-hab="${h.id}" data-d="${d}" class="hab-dot w-8 h-8 rounded-xl border text-xs font-bold transition ${ok ? 'text-white border-transparent' : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400'}" style="${ok ? `background:${h.color || '#10b981'}` : ''}">
+                            ${ok ? '✓' : ''}
+                          </button>
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
+      `;
+    }
+
+    function bindHabitsEvents() {
+      document.getElementById('btnAddHabit').onclick = openHabitModal;
+      document.querySelectorAll('.hab-dot').forEach(b => b.onclick = () => {
+        const h = state.habits.find(x => x.id === b.dataset.hab);
+        if (!h) return;
+        h.history[b.dataset.d] = !h.history[b.dataset.d];
+        saveState(); render();
+      });
+      document.querySelectorAll('[data-del-hab]').forEach(b => b.onclick = () => {
+        state.habits = state.habits.filter(x => x.id !== b.dataset.delHab);
+        saveState(); render();
+      });
+    }
+
+    /* =========================================================================
+       13. VIEW 4: FOCUS / POMODORO TIMER
+       ========================================================================= */
+    const fmtClock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+
+    function setTimerMode(mode) {
+      clearInterval(timer.interval); timer.interval = null; timer.running = false;
+      timer.mode = mode; timer.elapsed = 0;
+      timer.totalSecs = (mode === 'focus' ? (state.settings.pomodoroFocus || 25) : (state.settings.pomodoroBreak || 5)) * 60;
+      timer.secsLeft = timer.totalSecs;
+      render();
+    }
+
+    function startFocusTask(taskId) {
+      timer.taskId = taskId; ui.view = 'focus';
+      setTimerMode('focus'); toggleTimer();
+    }
+
+    function toggleTimer() {
+      if (timer.running) {
+        clearInterval(timer.interval); timer.interval = null; timer.running = false;
+      } else {
+        timer.running = true;
+        timer.interval = setInterval(() => {
+          timer.secsLeft--; timer.elapsed++;
+          if (timer.secsLeft <= 0) {
+            clearInterval(timer.interval); timer.interval = null; timer.running = false;
+            playChime(); logTimerMins();
+            showToast('Focus session complete!');
+            render(); return;
+          }
+          updateTimerUI();
+        }, 1000);
+      }
+      render();
+    }
+
+    function logTimerMins() {
+      const mins = Math.round(timer.elapsed / 60);
+      if (mins > 0 && timer.taskId) {
+        const t = state.tasks.find(x => x.id === timer.taskId);
+        if (t) { t.actualMins = (Number(t.actualMins) || 0) + mins; saveState(); showToast(`Logged ${mins}m to "${t.title}".`); }
+      }
+      timer.elapsed = 0;
+    }
+
+    function updateTimerUI() {
+      const txt = fmtClock(Math.max(0, timer.secsLeft));
+      const d = document.getElementById('focusClock');
+      if (d) d.textContent = txt;
+      const m = document.getElementById('miniFocusTime');
+      if (m) m.textContent = txt;
+      const ring = document.getElementById('focusRing');
+      if (ring) {
+        const circ = 2 * Math.PI * 96;
+        ring.style.strokeDashoffset = circ * (1 - Math.max(0, timer.secsLeft) / timer.totalSecs);
+      }
+    }
+
+    function renderMiniFocus() {
+      const bar = document.getElementById('miniFocusBar');
+      const show = timer.running && ui.view !== 'focus';
+      bar.classList.toggle('hidden', !show);
+      bar.classList.toggle('flex', show);
+      if (show) {
+        updateTimerUI();
+        const t = state.tasks.find(x => x.id === timer.taskId);
+        document.getElementById('miniFocusTask').textContent = t ? t.title : 'Focus Session';
+      }
+    }
+
+    function buildFocusHTML() {
+      const active = state.tasks.filter(t => !t.completed);
+      const circ = 2 * Math.PI * 96;
+      const offset = circ * (1 - Math.max(0, timer.secsLeft) / timer.totalSecs);
+      return `
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 sm:p-8 text-center shadow-sm mt-4">
+          <div class="inline-flex p-1 rounded-full bg-slate-100 dark:bg-slate-800 mb-6">
+            <button data-tmode="focus" class="tmode-btn px-4 py-1.5 rounded-full text-xs font-semibold ${timer.mode === 'focus' ? 'bg-white dark:bg-slate-700 text-brand-600 dark:text-white shadow-sm' : 'text-slate-500'}">Focus (${state.settings.pomodoroFocus || 25}m)</button>
+            <button data-tmode="break" class="tmode-btn px-4 py-1.5 rounded-full text-xs font-semibold ${timer.mode === 'break' ? 'bg-white dark:bg-slate-700 text-emerald-600 dark:text-white shadow-sm' : 'text-slate-500'}">Break (${state.settings.pomodoroBreak || 5}m)</button>
+          </div>
+
+          <div class="relative w-56 h-56 mx-auto mb-6 flex items-center justify-center">
+            <svg class="w-full h-full -rotate-90" viewBox="0 0 220 220">
+              <circle cx="110" cy="110" r="96" fill="none" stroke="currentColor" stroke-width="10" class="text-slate-100 dark:text-slate-800" />
+              <circle id="focusRing" cx="110" cy="110" r="96" fill="none" stroke="currentColor" stroke-width="10" stroke-linecap="round"
+                stroke-dasharray="${circ}" stroke-dashoffset="${offset}" class="ring-progress ${timer.mode === 'focus' ? 'text-brand-600' : 'text-emerald-500'}" />
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <div id="focusClock" class="text-5xl font-extrabold font-mono tracking-tight">${fmtClock(Math.max(0, timer.secsLeft))}</div>
+              <div class="text-xs text-slate-400 mt-1">${timer.running ? 'Stay in flow' : 'Ready'}</div>
+            </div>
+          </div>
+
+          <div class="max-w-xs mx-auto mb-6 text-left">
+            <label class="block text-xs font-semibold text-slate-500 mb-1">Link to a task (logs actual time)</label>
+            <select id="focusTaskSel" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+              <option value="">— No task linked —</option>
+              ${active.map(t => `<option value="${t.id}" ${t.id === timer.taskId ? 'selected' : ''}>${esc(t.title)} (${fmtDur(t.actualMins)}/${fmtDur(t.durationMins)})</option>`).join('')}
+            </select>
+          </div>
+
+          <div class="flex items-center justify-center gap-3">
+            <button id="btnFocusToggle" class="px-7 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm">${timer.running ? 'Pause' : 'Start Focus'}</button>
+            <button id="btnFocusReset" class="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-medium hover:bg-slate-50 dark:hover:bg-slate-800">Log &amp; Reset</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindFocusEvents() {
+      document.querySelectorAll('.tmode-btn').forEach(b => b.onclick = () => setTimerMode(b.dataset.tmode));
+      document.getElementById('focusTaskSel').onchange = (e) => { timer.taskId = e.target.value; };
+      document.getElementById('btnFocusToggle').onclick = toggleTimer;
+      document.getElementById('btnFocusReset').onclick = () => { logTimerMins(); setTimerMode(timer.mode); };
+    }
+
+    /* =========================================================================
+       14. VIEW 5: SYNC & APP (PRIVATE GITHUB GIST + PWA + SETTINGS)
+       ========================================================================= */
+    function buildSyncHTML() {
+      const s = state.settings;
+      return `
+        <div class="space-y-5 pb-8">
+          <div>
+            <h2 class="text-lg font-bold">Sync &amp; Personal App Setup</h2>
+            <p class="text-xs text-slate-500">Keep FlowSama 100% private while syncing seamlessly between your phone and laptop.</p>
+          </div>
+
+          <!-- Private GitHub Gist Auto-Sync -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <h3 class="font-bold text-sm flex items-center gap-2">☁️ Private GitHub Gist Sync (Phone ↔ Laptop)</h3>
+              ${gistCfg.lastSync ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 font-semibold">Last sync: ${gistCfg.lastSync}</span>` : ''}
+            </div>
+            <p class="text-xs text-slate-500 leading-relaxed mb-4">
+              Sync without publishing an app or paying for servers: 1) Create a free GitHub Personal Access Token (classic) with only the <code>gist</code> checkbox. 2) Paste it below and click <strong>Push</strong>. 3) Paste the same Token + generated Gist ID on your phone and click <strong>Pull</strong>.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">GitHub Token (gist scope)</label>
+                <input id="gistToken" type="password" value="${esc(gistCfg.token)}" placeholder="ghp_xxxxxxxxxxxx" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Private Gist ID (auto-filled on first Push)</label>
+                <input id="gistId" type="text" value="${esc(gistCfg.gistId)}" placeholder="Leave blank on first push" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 mb-4 cursor-pointer">
+              <input id="gistAuto" type="checkbox" ${gistCfg.autoSync ? 'checked' : ''} class="rounded" />
+              Auto-push to my Private Gist whenever I make changes
+            </label>
+            <div class="flex flex-wrap gap-2">
+              <button id="btnGistPush" class="px-3.5 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold">↑ Push to Gist</button>
+              <button id="btnGistPull" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold">↓ Pull from Gist</button>
+            </div>
+          </div>
+
+          <!-- PWA Install Card -->
+          <div class="bg-brand-50/70 dark:bg-brand-500/10 border border-brand-200/70 dark:border-brand-500/25 rounded-2xl p-5">
+            <h3 class="font-bold text-sm text-brand-700 dark:text-brand-200 mb-1">📱 Install as an App on Phone &amp; Laptop (PWA)</h3>
+            <p class="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              FlowSama is PWA-ready! If you drop this single <code>flowsama.html</code> file onto a free unlisted link (like <strong>Cloudflare Pages</strong>, <strong>Netlify Drop</strong>, or <strong>GitHub Pages</strong>), just open that link in Chrome (Android/Laptop) or Safari (iPhone) and tap <strong>"Install App"</strong> / <strong>"Add to Home Screen"</strong>. It will look and feel like a native app without ever publishing to an app store.
+            </p>
+          </div>
+
+          <!-- Scheduling Preferences -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+            <h3 class="font-bold text-sm mb-3">⚙️ Scheduling Preferences</h3>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Daily Start Hour</label>
+                <input id="setStart" type="time" value="${s.workStart || '08:00'}" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Daily End Hour</label>
+                <input id="setEnd" type="time" value="${s.workEnd || '21:00'}" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-500 mb-1">Daily Capacity (mins)</label>
+                <input id="setCap" type="number" value="${s.dailyCapacityMins || 360}" step="30" min="60" max="960" class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 mb-4 cursor-pointer">
+              <input id="setSplit" type="checkbox" ${s.allowSplit ? 'checked' : ''} class="rounded" />
+              Allow Auto-Schedule to split long tasks around fixed events ${helperTip('If a 1h task cannot fit in one gap, FlowSama can split it into two 30m blocks.')}
+            </label>
+            <button id="btnSavePrefs" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Preferences</button>
+          </div>
+
+          <!-- Manual Backup & Export -->
+          <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+            <h3 class="font-bold text-sm mb-3">💾 Manual Backup, Sync Code &amp; Calendar Export</h3>
+            <div class="flex flex-wrap gap-2 mb-4">
+              <button id="btnExpJson" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">Export JSON</button>
+              <label class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
+                Import JSON <input id="inpImpJson" type="file" accept=".json" class="hidden" />
+              </label>
+              <button id="btnExpIcs" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800">Export Calendar (.ics)</button>
+            </div>
+            <div class="space-y-2">
+              <textarea id="syncCodeBox" rows="2" placeholder="Paste a FlowSama Sync Code here..." class="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"></textarea>
+              <div class="flex flex-wrap gap-2">
+                <button id="btnCopyCode" class="px-3 py-1.5 rounded-xl bg-brand-50 dark:bg-brand-500/20 text-brand-700 dark:text-brand-200 text-xs font-semibold">Copy Sync Code</button>
+                <button id="btnLoadCode" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Load Sync Code</button>
+                <button id="btnResetData" class="ml-auto px-3 py-1.5 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 dark:text-rose-300 text-xs font-semibold">Clear All Data</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function bindSyncEvents() {
+      const saveGistFields = () => {
+        gistCfg.token = document.getElementById('gistToken').value.trim();
+        gistCfg.gistId = document.getElementById('gistId').value.trim();
+        gistCfg.autoSync = document.getElementById('gistAuto').checked;
+        saveGistConfig();
+      };
+      document.getElementById('btnGistPush').onclick = () => { saveGistFields(); pushToGist(false); };
+      document.getElementById('btnGistPull').onclick = () => { saveGistFields(); pullFromGist(); };
+      document.getElementById('gistAuto').onchange = saveGistFields;
+
+      document.getElementById('btnSavePrefs').onclick = () => {
+        state.settings.workStart = document.getElementById('setStart').value || '08:00';
+        state.settings.workEnd = document.getElementById('setEnd').value || '21:00';
+        state.settings.dailyCapacityMins = Number(document.getElementById('setCap').value) || 360;
+        state.settings.allowSplit = document.getElementById('setSplit').checked;
+        saveState(); showToast('Preferences saved!');
+      };
+
+      document.getElementById('btnExpJson').onclick = () => {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' }));
+        a.download = `flowsama-${toLocalDate()}.json`; a.click();
+      };
+      document.getElementById('inpImpJson').onchange = (e) => {
+        const f = e.target.files[0]; if (!f) return;
+        const r = new FileReader();
+        r.onload = () => {
+          try {
+            const p = JSON.parse(r.result);
+            if (!p.tasks || !p.settings) throw new Error();
+            state = p; saveState(); render(); showToast('Backup imported!');
+          } catch { showToast('Invalid JSON file.'); }
+        };
+        r.readAsText(f);
+      };
+      document.getElementById('btnExpIcs').onclick = () => {
+        const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//FlowSama//EN'];
+        const dt = (d, t) => d.replace(/-/g, '') + 'T' + t.replace(':', '') + '00';
+        state.fixedEvents.forEach(ev => lines.push('BEGIN:VEVENT', `UID:${ev.id}@flowsama`, `DTSTART:${dt(ev.date, ev.start)}`, `DTEND:${dt(ev.date, ev.end)}`, `SUMMARY:${ev.title}`, 'END:VEVENT'));
+        state.scheduledBlocks.forEach(b => {
+          const t = state.tasks.find(x => x.id === b.taskId); if (!t) return;
+          lines.push('BEGIN:VEVENT', `UID:${b.id}@flowsama`, `DTSTART:${dt(b.date, b.start)}`, `DTEND:${dt(b.date, b.end)}`, `SUMMARY:${t.title}`, 'END:VEVENT');
+        });
+        lines.push('END:VCALENDAR');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([lines.join('\r\n')], { type: 'text/calendar' }));
+        a.download = `flowsama-${toLocalDate()}.ics`; a.click();
+        showToast('Calendar (.ics) exported!');
+      };
+      document.getElementById('btnCopyCode').onclick = () => {
+        const box = document.getElementById('syncCodeBox');
+        box.value = btoa(unescape(encodeURIComponent(JSON.stringify(state))));
+        box.select(); document.execCommand('copy');
+        showToast('Sync Code copied to clipboard!');
+      };
+      document.getElementById('btnLoadCode').onclick = () => {
+        const raw = document.getElementById('syncCodeBox').value.trim(); if (!raw) return;
+        try {
+          const p = JSON.parse(decodeURIComponent(escape(atob(raw))));
+          if (!p.tasks || !p.settings) throw new Error();
+          state = p; saveState(); render(); showToast('Sync Code loaded!');
+        } catch { showToast('Invalid Sync Code.'); }
+      };
+      document.getElementById('btnResetData').onclick = () => {
+        openModal('Clear All Data?', `<p class="text-sm text-slate-500">This removes all tasks, events, and habits from this device. Export a backup first if needed.</p>`, `
+          <button id="mNo" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+          <button id="mYes" class="px-3.5 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold">Clear Everything</button>
+        `);
+        document.getElementById('mNo').onclick = closeModal;
+        document.getElementById('mYes').onclick = () => { state = createBlankState(); state.settings.tourCompleted = true; saveState(); closeModal(); render(); showToast('All data cleared.'); };
+      };
+    }
+
+    /* =========================================================================
+       15. MODALS (TASK, EVENT, BLOCK, HABIT, OBJECTIVES, PLAN DAY, SHUTDOWN)
+       ========================================================================= */
+    function openModal(title, body, footer) {
+      document.getElementById('modalTitle').textContent = title;
+      document.getElementById('modalBody').innerHTML = body;
+      document.getElementById('modalFooter').innerHTML = footer;
+      document.getElementById('modalBackdrop').classList.remove('hidden');
+    }
+    function closeModal() { document.getElementById('modalBackdrop').classList.add('hidden'); }
+
+    function openTaskModal(id) {
+      const ex = id ? state.tasks.find(x => x.id === id) : null;
+      const t = ex ? JSON.parse(JSON.stringify(ex)) : {
+        id: uid('t'), title: '', channelId: ui.qaCh, priority: 'normal', durationMins: 30,
+        actualMins: 0, dueDate: toLocalDate(), autoSchedule: true, completed: false,
+        quadrant: 'auto', objectiveId: '', subtasks: [], notes: ''
+      };
+      const drawSubs = () => {
+        const el = document.getElementById('mSubs'); if (!el) return;
+        el.innerHTML = t.subtasks.map((s, i) => `
+          <div class="flex items-center gap-2 text-xs mb-1.5">
+            <input type="checkbox" ${s.done ? 'checked' : ''} data-si="${i}" class="scb rounded" />
+            <span class="flex-1 ${s.done ? 'line-through text-slate-400' : ''}">${esc(s.title)}</span>
+            <button type="button" data-sd="${i}" class="text-slate-400 hover:text-rose-500">✕</button>
+          </div>
+        `).join('');
+        el.querySelectorAll('.scb').forEach(c => c.onchange = () => { t.subtasks[c.dataset.si].done = c.checked; drawSubs(); });
+        el.querySelectorAll('[data-sd]').forEach(b => b.onclick = () => { t.subtasks.splice(b.dataset.sd, 1); drawSubs(); });
+      };
+
+      openModal(ex ? 'Edit Task' : 'New Task', `
+        <div class="space-y-3 text-sm">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Title</label>
+            <input id="mT" type="text" value="${esc(t.title)}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Channel</label>
+              <select id="mC" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${state.channels.map(c => `<option value="${c.id}" ${c.id === t.channelId ? 'selected' : ''}>#${esc(c.name)}</option>`).join('')}</select></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Priority</label>
+              <select id="mP" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${['urgent', 'high', 'normal'].map(p => `<option value="${p}" ${p === t.priority ? 'selected' : ''}>${p[0].toUpperCase() + p.slice(1)}</option>`).join('')}</select></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Duration (mins)</label>
+              <input id="mD" type="number" value="${t.durationMins}" step="15" min="15" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Due Date</label>
+              <input id="mDue" type="date" value="${t.dueDate || ''}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Matrix Quadrant</label>
+              <select id="mQ" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <option value="auto" ${t.quadrant === 'auto' ? 'selected' : ''}>Auto</option>
+                <option value="q1" ${t.quadrant === 'q1' ? 'selected' : ''}>Q1: Do First</option>
+                <option value="q2" ${t.quadrant === 'q2' ? 'selected' : ''}>Q2: Schedule</option>
+                <option value="q3" ${t.quadrant === 'q3' ? 'selected' : ''}>Q3: Delegate / Quick</option>
+                <option value="q4" ${t.quadrant === 'q4' ? 'selected' : ''}>Q4: Later</option>
+              </select></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Weekly Objective</label>
+              <select id="mO" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+                <option value="">— None —</option>
+                ${state.objectives.map(o => `<option value="${o.id}" ${o.id === t.objectiveId ? 'selected' : ''}>${esc(o.title)}</option>`).join('')}
+              </select></div>
+          </div>
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Subtasks</label>
+            <div id="mSubs"></div>
+            <div class="flex gap-2"><input id="mNewS" type="text" placeholder="Add a step..." class="flex-1 px-3 py-1.5 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+            <button type="button" id="mAddS" class="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Add</button></div>
+          </div>
+        </div>
+      `, `
+        <button id="mCan" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button id="mSav" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save</button>
+      `);
+      drawSubs();
+      document.getElementById('mAddS').onclick = () => { const i = document.getElementById('mNewS'); if (!i.value.trim()) return; t.subtasks.push({ id: uid('s'), title: i.value.trim(), done: false }); i.value = ''; drawSubs(); };
+      document.getElementById('mCan').onclick = closeModal;
+      document.getElementById('mSav').onclick = () => {
+        const title = document.getElementById('mT').value.trim(); if (!title) return;
+        t.title = title; t.channelId = document.getElementById('mC').value; t.priority = document.getElementById('mP').value;
+        t.durationMins = Math.max(15, Number(document.getElementById('mD').value) || 30);
+        t.dueDate = document.getElementById('mDue').value; t.quadrant = document.getElementById('mQ').value; t.objectiveId = document.getElementById('mO').value;
+        if (ex) state.tasks[state.tasks.findIndex(x => x.id === ex.id)] = t; else state.tasks.unshift(t);
+        saveState(); closeModal(); render();
+      };
+    }
+
+    function openEventModal(id, defDate, defStart) {
+      const ex = id ? state.fixedEvents.find(x => x.id === id) : null;
+      const ev = ex ? { ...ex } : { id: uid('ev'), title: '', date: defDate || toLocalDate(), start: defStart || '10:00', end: fromMins(Math.min(1430, toMins(defStart || '10:00') + 60)), channelId: ui.qaCh };
+      openModal(ex ? 'Edit Fixed Event' : 'Add Fixed Event', `
+        <div class="space-y-3 text-sm">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Event Title</label>
+            <input id="eT" type="text" value="${esc(ev.title)}" placeholder="Class, Meeting, Appointment..." class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Date</label>
+              <input id="eD" type="date" value="${ev.date}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Channel</label>
+              <select id="eC" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${state.channels.map(c => `<option value="${c.id}" ${c.id === ev.channelId ? 'selected' : ''}>#${esc(c.name)}</option>`).join('')}</select></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Start</label>
+              <input id="eS" type="time" value="${ev.start}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">End</label>
+              <input id="eE" type="time" value="${ev.end}" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+          </div>
+        </div>
+      `, `
+        ${ex ? `<button id="eDel" class="mr-auto px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-rose-600 text-xs font-semibold">Delete</button>` : ''}
+        <button id="mCan" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button id="eSav" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Save Event</button>
+      `);
+      document.getElementById('mCan').onclick = closeModal;
+      if (ex) document.getElementById('eDel').onclick = () => { state.fixedEvents = state.fixedEvents.filter(x => x.id !== ex.id); saveState(); closeModal(); render(); };
+      document.getElementById('eSav').onclick = () => {
+        const title = document.getElementById('eT').value.trim(); if (!title) return;
+        ev.title = title; ev.date = document.getElementById('eD').value; ev.start = document.getElementById('eS').value; ev.end = document.getElementById('eE').value; ev.channelId = document.getElementById('eC').value;
+        if (ex) state.fixedEvents[state.fixedEvents.findIndex(x => x.id === ex.id)] = ev; else state.fixedEvents.push(ev);
+        saveState(); closeModal(); render();
+      };
+    }
+
+    function openBlockModal(id) {
+      const b = state.scheduledBlocks.find(x => x.id === id); if (!b) return;
+      const t = state.tasks.find(x => x.id === b.taskId); if (!t) return;
+      openModal('Scheduled Task Block', `
+        <div class="font-bold text-base mb-1">${esc(t.title)}</div>
+        <div class="text-xs text-slate-500 mb-4">${fmtDate(b.date)} · ${b.start} – ${b.end}</div>
+        <div class="flex flex-wrap gap-2">
+          <button id="bFoc" class="px-3 py-2 rounded-xl bg-brand-50 dark:bg-brand-500/20 text-brand-700 dark:text-brand-200 text-xs font-semibold">▶ Start Focus</button>
+          <button id="bPin" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">${b.locked ? '🔓 Unpin' : '📌 Pin in Place'}</button>
+          <button id="bDon" class="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">${t.completed ? 'Undo Complete' : '✓ Complete'}</button>
+        </div>
+      `, `<button id="mCan" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold">Close</button>`);
+      document.getElementById('mCan').onclick = closeModal;
+      document.getElementById('bFoc').onclick = () => { closeModal(); startFocusTask(t.id); };
+      document.getElementById('bPin').onclick = () => { b.locked = !b.locked; saveState(); closeModal(); render(); showToast(b.locked ? 'Block pinned!' : 'Block unpinned.'); };
+      document.getElementById('bDon').onclick = () => { closeModal(); toggleTask(t.id); };
+    }
+
+    function openHabitModal() {
+      openModal('New Habit', `
+        <div class="space-y-3 text-sm">
+          <div><label class="block text-xs font-semibold text-slate-500 mb-1">Habit Name</label>
+            <input id="hT" type="text" placeholder="e.g. Meditate 10m" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Days / Week</label>
+              <input id="hW" type="number" value="7" min="1" max="7" class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" /></div>
+            <div><label class="block text-xs font-semibold text-slate-500 mb-1">Color</label>
+              <input id="hC" type="color" value="#10b981" class="w-full h-10 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 p-1" /></div>
+          </div>
+        </div>
+      `, `
+        <button id="mCan" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button id="hSav" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Create</button>
+      `);
+      document.getElementById('mCan').onclick = closeModal;
+      document.getElementById('hSav').onclick = () => {
+        const title = document.getElementById('hT').value.trim(); if (!title) return;
+        state.habits.push({ id: uid('h'), title, targetPerWeek: Number(document.getElementById('hW').value) || 7, color: document.getElementById('hC').value, history: {} });
+        saveState(); closeModal(); render();
+      };
+    }
+
+    function openObjectivesModal() {
+      const draw = () => {
+        const el = document.getElementById('objListM'); if (!el) return;
+        el.innerHTML = state.objectives.map((o, i) => `
+          <div class="flex items-center justify-between py-2 border-b border-slate-100 dark:border-slate-800 text-sm">
+            <span>${esc(o.title)}</span>
+            <button data-do="${i}" class="text-xs text-rose-500 font-semibold">Remove</button>
+          </div>
+        `).join('');
+        el.querySelectorAll('[data-do]').forEach(b => b.onclick = () => { state.objectives.splice(b.dataset.do, 1); saveState(); draw(); render(); });
+      };
+      openModal('Weekly Objectives', `
+        <div id="objListM" class="mb-3"></div>
+        <div class="flex gap-2">
+          <input id="newObj" type="text" placeholder="Add a weekly goal..." class="flex-1 px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700" />
+          <button id="addObj" class="px-3.5 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Add</button>
+        </div>
+      `, `<button id="mDone" class="px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold">Done</button>`);
+      draw();
+      document.getElementById('addObj').onclick = () => { const i = document.getElementById('newObj'); if (!i.value.trim()) return; state.objectives.push({ id: uid('obj'), title: i.value.trim() }); i.value = ''; saveState(); draw(); render(); };
+      document.getElementById('mDone').onclick = closeModal;
+    }
+
+    function openPlanModal(step = 1) {
+      const today = toLocalDate();
+      const overdue = state.tasks.filter(t => !t.completed && t.dueDate && t.dueDate < today);
+      const todayT = state.tasks.filter(t => !t.completed && (!t.dueDate || t.dueDate <= today));
+      const planned = todayT.reduce((a, t) => a + (Number(t.durationMins) || 0), 0);
+      const cap = state.settings.dailyCapacityMins || 360;
+
+      if (step === 1) {
+        openModal('☀ Plan Day (1/2): Check Workload', `
+          ${overdue.length ? `<div class="mb-3 p-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 text-xs text-rose-700 dark:text-rose-300 flex items-center justify-between"><span>${overdue.length} overdue task(s)</span><button id="rollNow" class="underline font-bold">Move to Today</button></div>` : ''}
+          <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800 mb-3">
+            <div class="text-xs text-slate-500">Planned for Today</div>
+            <div class="text-2xl font-bold ${planned > cap ? 'text-amber-600' : 'text-brand-600'}">${fmtDur(planned)} / ${fmtDur(cap)}</div>
+          </div>
+          <div class="space-y-1.5 max-h-44 overflow-y-auto">${todayT.map(t => `<div class="flex justify-between text-xs py-1 border-b border-slate-100 dark:border-slate-800"><span>${esc(t.title)}</span><span class="text-slate-400">${fmtDur(t.durationMins)}</span></div>`).join('')}</div>
+        `, `
+          <button id="mCan" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Close</button>
+          <button id="mGo" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">⚡ Auto-Schedule My Day</button>
+        `);
+        const rn = document.getElementById('rollNow');
+        if (rn) rn.onclick = () => { overdue.forEach(t => t.dueDate = today); saveState(); render(); openPlanModal(1); };
+        document.getElementById('mCan').onclick = closeModal;
+        document.getElementById('mGo').onclick = () => { closeModal(); runAutoSchedule(); };
+      }
+    }
+
+    function openShutdownModal() {
+      const today = toLocalDate(), tomorrow = addDays(today, 1);
+      const done = state.tasks.filter(t => t.completed).length;
+      const left = state.tasks.filter(t => !t.completed && (!t.dueDate || t.dueDate <= today));
+      openModal('🌙 Daily Shutdown', `
+        <div class="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 text-sm font-semibold mb-4">
+          Great work today! You completed ${done} task${done === 1 ? '' : 's'}.
+        </div>
+        ${left.length ? `<div class="mb-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-800 flex items-center justify-between text-xs"><span>${left.length} unfinished task(s)</span><button id="rollTom" class="px-2.5 py-1 rounded-lg bg-brand-600 text-white font-semibold">Move to Tomorrow</button></div>` : ''}
+        <div><label class="block text-xs font-semibold text-slate-500 mb-1">Quick Daily Reflection</label>
+          <textarea id="refTxt" rows="3" placeholder="What went well today?" class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">${esc(state.reflections[today] || '')}</textarea></div>
+      `, `
+        <button id="mCan" class="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold">Cancel</button>
+        <button id="mShut" class="px-4 py-2 rounded-xl bg-brand-600 text-white text-xs font-semibold">Finish Day</button>
+      `);
+      document.getElementById('mCan').onclick = closeModal;
+      const rt = document.getElementById('rollTom');
+      if (rt) rt.onclick = () => { left.forEach(t => t.dueDate = tomorrow); saveState(); render(); rt.textContent = 'Moved ✓'; rt.disabled = true; };
+      document.getElementById('mShut').onclick = () => {
+        const v = document.getElementById('refTxt').value.trim();
+        if (v) state.reflections[today] = v;
+        saveState(); closeModal(); showToast('Day wrapped up! Rest well.');
+      };
+    }
+
+    /* =========================================================================
+       16. INTERACTIVE 6-STEP SPOTLIGHT ONBOARDING TUTORIAL
+       ========================================================================= */
+    const TOUR_STEPS = [
+      {
+        target: null,
+        title: 'Welcome to FlowSama 👋',
+        desc: 'FlowSama combines your <strong>Tasks</strong>, <strong>Calendar</strong>, and <strong>Auto-Scheduler</strong> in one calm space. Pick your daily hours below and choose how you want to start:',
+        extra: () => `
+          <div class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 space-y-2.5 text-xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-semibold text-slate-600 dark:text-slate-300">Daily Hours:</span>
+              <div class="flex items-center gap-1.5">
+                <input id="tourStart" type="time" value="${state.settings.workStart}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+                <span>to</span>
+                <input id="tourEnd" type="time" value="${state.settings.workEnd}" class="px-2 py-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700" />
+              </div>
+            </div>
+            <div class="flex gap-2 pt-1">
+              <button id="btnTourStarter" class="flex-1 py-2 rounded-xl bg-brand-50 dark:bg-brand-500/20 text-brand-700 dark:text-brand-200 font-semibold border border-brand-200 dark:border-brand-500/30">Load 3 Examples</button>
+              <button id="btnTourBlank" class="flex-1 py-2 rounded-xl bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 font-semibold border border-slate-200 dark:border-slate-700">Start Blank</button>
+            </div>
+          </div>
+        `
+      },
+      {
+        target: '#quickAddBox',
+        title: 'Quick Add — No Memorizing Needed',
+        desc: 'Type any task and tap the simple chips for <strong>Duration</strong> (15m, 30m, 1h), <strong>Priority</strong>, and <strong>Channel</strong>. Power users can also type shortcuts like <code>45m !high #Study</code>.',
+        before: () => { ui.view = 'schedule'; ui.mobilePane = 'tasks'; render(); }
+      },
+      {
+        target: '#fixedSection',
+        title: 'Fixed Events vs. Flexible Tasks',
+        desc: 'Here is the core rule: <strong>Fixed Events</strong> (like classes, appointments, or lunch) stay locked on your calendar. <strong>Flexible Tasks</strong> automatically flow around them.',
+        before: () => { ui.view = 'schedule'; ui.mobilePane = 'tasks'; render(); }
+      },
+      {
+        target: '#btnAutoSchedule',
+        title: 'One-Click Auto-Schedule ⚡',
+        desc: 'Click the glowing <strong>Auto-Schedule</strong> button above (or click "Try It Now" below) to watch FlowSama automatically place your flexible tasks into open calendar slots!',
+        extra: () => `<button id="btnTourTryAuto" class="w-full py-2 rounded-xl bg-brand-50 dark:bg-brand-500/20 text-brand-700 dark:text-brand-200 text-xs font-bold border border-brand-200 dark:border-brand-500/40">⚡ Try Auto-Schedule Now</button>`
+      },
+      {
+        target: '#ritualGroup',
+        fallbackTarget: '#btnMobPlan',
+        title: 'Mindful Daily Rituals (Sunsama Style)',
+        desc: 'Use <strong>☀ Plan Day</strong> each morning to check your workload capacity, and <strong>🌙 Shutdown</strong> each evening to move unfinished tasks to tomorrow and log a quick reflection.'
+      },
+      {
+        target: '#navRail',
+        fallbackTarget: '#mobileBottomNav',
+        title: 'Matrix, Habits, Focus & Private Sync',
+        desc: 'Switch tabs anytime for the <strong>Eisenhower Matrix</strong>, <strong>Habit Streaks</strong>, <strong>Pomodoro Focus Timer</strong>, and <strong>Sync &amp; App</strong> (to sync privately between your phone &amp; laptop via GitHub Gist).'
+      }
+    ];
+
+    function startTour() {
+      ui.tourActive = true;
+      ui.tourStep = 0;
+      document.getElementById('tourRoot').classList.remove('hidden');
+      showTourStep(0);
+    }
+
+    function endTour() {
+      ui.tourActive = false;
+      state.settings.tourCompleted = true;
+      saveState();
+      document.getElementById('tourRoot').classList.add('hidden');
+    }
+
+    function showTourStep(idx) {
+      ui.tourStep = idx;
+      const step = TOUR_STEPS[idx];
+      if (step.before) step.before();
+
+      document.getElementById('tourStepBadge').textContent = `Step ${idx + 1} of ${TOUR_STEPS.length}`;
+      document.getElementById('tourTitle').textContent = step.title;
+      document.getElementById('tourDesc').innerHTML = step.desc;
+      document.getElementById('tourExtra').innerHTML = step.extra ? step.extra() : '';
+      document.getElementById('btnTourBack').style.visibility = idx === 0 ? 'hidden' : 'visible';
+      document.getElementById('btnTourNext').textContent = idx === TOUR_STEPS.length - 1 ? 'Finish Tour ✓' : 'Next →';
+
+      // Bind step-specific buttons
+      const ts = document.getElementById('tourStart');
+      if (ts) ts.onchange = (e) => { state.settings.workStart = e.target.value; saveState(); };
+      const te = document.getElementById('tourEnd');
+      if (te) te.onchange = (e) => { state.settings.workEnd = e.target.value; saveState(); };
+      const bStart = document.getElementById('btnTourStarter');
+      if (bStart) bStart.onclick = () => { state = createStarterState(); saveState(); render(); showToast('Loaded 3 starter examples!'); };
+      const bBlank = document.getElementById('btnTourBlank');
+      if (bBlank) bBlank.onclick = () => { state = createBlankState(); saveState(); render(); showToast('Started with a clean slate!'); };
+      const bTry = document.getElementById('btnTourTryAuto');
+      if (bTry) bTry.onclick = () => { runAutoSchedule(); if (window.innerWidth < 1024) { ui.mobilePane = 'calendar'; render(); } };
+
+      setTimeout(positionTour, 30);
+    }
+
+    function positionTour() {
+      const step = TOUR_STEPS[ui.tourStep];
+      const ring = document.getElementById('tourRing');
+      const card = document.getElementById('tourCard');
+      const backdrop = document.getElementById('tourBackdrop');
+
+      let el = step.target ? document.querySelector(step.target) : null;
+      if ((!el || el.offsetParent === null) && step.fallbackTarget) {
+        el = document.querySelector(step.fallbackTarget);
+      }
+
+      if (!el || el.offsetParent === null) {
+        ring.classList.add('hidden');
+        backdrop.classList.remove('hidden');
+        card.style.top = '50%';
+        card.style.left = '50%';
+        card.style.transform = 'translate(-50%, -50%)';
+        return;
+      }
+
+      const r = el.getBoundingClientRect();
+      backdrop.classList.add('hidden'); // ring box-shadow dims everything else
+      ring.classList.remove('hidden');
+      ring.style.top = `${Math.max(4, r.top - 5)}px`;
+      ring.style.left = `${Math.max(4, r.left - 5)}px`;
+      ring.style.width = `${r.width + 10}px`;
+      ring.style.height = `${r.height + 10}px`;
+
+      // Position card smartly below or above the target
+      card.style.transform = 'none';
+      const cardW = Math.min(390, window.innerWidth - 24);
+      let left = Math.max(12, Math.min(window.innerWidth - cardW - 12, r.left));
+      let top = r.bottom + 16;
+      if (top + 260 > window.innerHeight) {
+        top = Math.max(12, r.top - 260);
+      }
+      card.style.left = `${left}px`;
+      card.style.top = `${top}px`;
+    }
+
+    /* =========================================================================
+       17. BOOTSTRAP & GLOBAL EVENTS
+       ========================================================================= */
+    function init() {
+      document.querySelectorAll('.nav-btn, .mob-btn').forEach(btn => {
+        btn.onclick = () => { ui.view = btn.dataset.view; render(); };
+      });
+      document.getElementById('btnAutoSchedule').onclick = () => runAutoSchedule(false);
+      document.getElementById('btnPlanDay').onclick = () => openPlanModal(1);
+      document.getElementById('btnShutdown').onclick = openShutdownModal;
+      document.getElementById('btnStartTour').onclick = startTour;
+      document.getElementById('btnTheme').onclick = () => {
+        state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+        saveState(); applyTheme();
+      };
+      document.getElementById('btnMiniPause').onclick = toggleTimer;
+      document.getElementById('btnMiniOpen').onclick = () => { ui.view = 'focus'; render(); };
+      document.getElementById('btnCloseModal').onclick = closeModal;
+      document.getElementById('modalBackdrop').onclick = (e) => { if (e.target.id === 'modalBackdrop') closeModal(); };
+
+      // Tour controls
+      document.getElementById('btnTourSkip').onclick = endTour;
+      document.getElementById('btnTourBack').onclick = () => { if (ui.tourStep > 0) showTourStep(ui.tourStep - 1); };
+      document.getElementById('btnTourNext').onclick = () => {
+        if (ui.tourStep < TOUR_STEPS.length - 1) showTourStep(ui.tourStep + 1);
+        else endTour();
+      };
+
+      window.addEventListener('resize', () => { if (ui.tourActive) positionTour(); });
+
+      render();
+      initOptionalCloud();
+
+      // Auto-launch onboarding tutorial on first visit
+      if (!state.settings.tourCompleted) {
+        setTimeout(startTour, 350);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
